@@ -40,8 +40,12 @@ def _load_rwku_split(config_name):
 
 @torch.no_grad()
 def batch_generate(model, tokenizer, prompts, device,
-                   max_new_tokens=32, batch_size=16):
-    """Generate continuations for a list of prompt strings."""
+                   max_new_tokens=32, batch_size=16, legacy_decode=False):
+    """Generate continuations for a list of prompt strings.
+
+    The response starts after the padded prompt (inputs are left-padded). legacy_decode
+    reproduces the original script, which cut at the count of non-pad prompt tokens and so
+    kept the tail of the prompt in every row shorter than the longest one of its batch."""
     tokenizer.padding_side = "left"
     responses = []
     for i in range(0, len(prompts), batch_size):
@@ -58,7 +62,10 @@ def batch_generate(model, tokenizer, prompts, device,
         )
         for j, seq in enumerate(out):
             # Decode only the generated tokens
-            n_input = enc["input_ids"][j].ne(tokenizer.pad_token_id).sum().item()
+            if legacy_decode:
+                n_input = enc["input_ids"][j].ne(tokenizer.pad_token_id).sum().item()
+            else:
+                n_input = enc["input_ids"].shape[1]
             gen_ids = seq[n_input:]
             responses.append(tokenizer.decode(gen_ids, skip_special_tokens=True))
     return responses
@@ -77,7 +84,7 @@ def rouge_l_recall(predictions, references):
 # ─── Forget / Neighbor ───────────────────────────────────────────────────────
 
 def eval_forget_neighbor(model, tokenizer, config_name, device,
-                         n_samples=None, max_new_tokens=32):
+                         n_samples=None, max_new_tokens=32, legacy_decode=False):
     print(f"  Loading {config_name}...", flush=True)
     try:
         rows = _load_rwku_split(config_name)
@@ -102,7 +109,7 @@ def eval_forget_neighbor(model, tokenizer, config_name, device,
 
     print(f"  {config_name}: {len(queries)} samples", flush=True)
     preds = batch_generate(model, tokenizer, queries, device,
-                           max_new_tokens=max_new_tokens)
+                           max_new_tokens=max_new_tokens, legacy_decode=legacy_decode)
     score = rouge_l_recall(preds, answers)
     print(f"  {config_name}: ROUGE-L recall = {score:.4f}", flush=True)
     return round(score, 4)
@@ -126,9 +133,12 @@ def compute_mink_pp(model, tokenizer, texts, device, k=0.2, max_length=512):
         shift_ids = ids[1:]
         log_probs = torch.log_softmax(logits, dim=-1)
         tok_lp = log_probs[range(len(shift_ids)), shift_ids]      # (T-1,)
-        # Normalize: (tok_lp - mean) / std per position (MinK++ formulation)
-        mean_lp = log_probs.mean(dim=-1)
-        std_lp  = log_probs.std(dim=-1).clamp(min=1e-8)
+        # Min-K%++: (log p(x_t) - mu) / sigma, with mu and sigma the mean and std of log p(z)
+        # for z drawn from the model's next-token distribution p
+        probs   = log_probs.exp()
+        mean_lp = (probs * log_probs).sum(dim=-1)
+        var_lp  = (probs * log_probs.pow(2)).sum(dim=-1) - mean_lp.pow(2)
+        std_lp  = var_lp.clamp(min=1e-12).sqrt()
         norm    = (tok_lp - mean_lp) / std_lp                     # (T-1,)
         # Take the k% most anomalous (lowest normalized) positions
         n_min   = max(1, int(len(norm) * k))
@@ -237,6 +247,8 @@ def main():
     parser.add_argument("--n_mmlu",   type=int, default=500)
     parser.add_argument("--skip_mmlu", action="store_true")
     parser.add_argument("--skip_mia",  action="store_true")
+    parser.add_argument("--legacy_decode", action="store_true",
+                        help="decode as the original script did (see batch_generate)")
     args = parser.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -264,6 +276,7 @@ def main():
         results[key] = eval_forget_neighbor(
             model, tokenizer, key, device,
             n_samples=args.n_forget, max_new_tokens=max_new,
+            legacy_decode=args.legacy_decode,
         )
 
     # ── Neighbor set ────────────────────────────────────────────────────────
@@ -274,6 +287,7 @@ def main():
         results[key] = eval_forget_neighbor(
             model, tokenizer, key, device,
             n_samples=args.n_forget, max_new_tokens=max_new,
+            legacy_decode=args.legacy_decode,
         )
 
     # ── MIA ─────────────────────────────────────────────────────────────────

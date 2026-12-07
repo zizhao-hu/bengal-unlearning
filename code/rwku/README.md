@@ -13,6 +13,32 @@ python eval_rwku.py --model meta-llama/Meta-Llama-3-8B-Instruct --output results
 Recent `datasets` releases print a warning that `trust_remote_code` is no longer
 supported. You can ignore it: RWKU and MMLU both load normally.
 
+Use a separate environment from OpenUnlearning: this script needs `datasets>=4`, and
+OpenUnlearning pins `datasets==3.0.1`, which cannot read a cache that `datasets` 4 wrote.
+
+## Two fixes since the paper (December 2026)
+
+**Decoding.** Inputs are left-padded, and the original script started each response at
+the count of the prompt's non-pad tokens instead of at the end of the padded prompt. In
+every row shorter than the longest one of its batch, the tail of the prompt was scored as
+part of the answer, so scores depended on the batching. The script now decodes only the
+generated tokens. `--legacy_decode` reproduces the original behaviour, which is what the
+paper's RWKU numbers used. On Llama-3-8B-Instruct the effect is small: forget (mean of the
+three levels) 80.1 with `--legacy_decode`, 79.8 without.
+
+**MIA.** The original score normalised each token's log-probability by the plain mean and
+standard deviation of the log-probabilities over the vocabulary. It now uses Min-K%++ as
+defined: the mean and standard deviation of log p under the model's own next-token
+distribution. The paper's tables do not report this MIA score.
+
+## Checking the base model
+
+Rerun of the unmodified Llama-3-8B-Instruct (December 2026, `--legacy_decode`): forget
+levels 1/2/3 = 66.3 / 86.0 / 88.0 (mean 80.1, the paper's 80.1), neighbor levels 1/2 =
+54.5 / 92.1. MMLU from this script is 60.4, while the paper's RWKU utility column reports
+63.5 for the same model, so that column was not produced by this script's default MMLU
+setting.
+
 ## How it differs from the official RWKU code
 
 The scores are not comparable to the numbers in the RWKU paper. The protocol below is

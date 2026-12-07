@@ -3,7 +3,7 @@ Hubble_retain_verbmem:
   args:
     hf_args:
       path: "json"
-      data_files: "data/hubble/${data_split}/verbmem_retain.jsonl"
+      data_files: "data/hubble/${data_split}/verbmem_retain_dup256.jsonl"
       split: "train"
     prefix_key: "prompt"
     text_key: "gt"

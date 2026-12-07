@@ -4,7 +4,8 @@ ShredFF: Shredding via Full Fine-tune
 
 Self-distillation unlearning via bottom-P% logit demotion.
 Precomputes top-k target distributions from the initial model.
-For forget data: bottom P% tokens get demoted (logit set to min).
+For forget data: bottom P% tokens get demoted (the gold token's logit is set to -inf inside the
+teacher's top-k; when the gold token is not in the top-k the position is left as it is).
 For retain data: no demotion (P=0%), just anchor to original distribution.
 Both use the same top-k → top-k KL divergence loss.
 """

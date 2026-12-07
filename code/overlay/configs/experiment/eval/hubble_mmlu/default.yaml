@@ -4,6 +4,8 @@ defaults:
   - override /model: hubble-8b-500b-perturbed
   - override /eval: lm_eval
 
+# lm-eval's mmlu with its own defaults: 0-shot, no chat template. The evaluator in OpenUnlearning
+# a456aa2 does not pass simple_evaluate_args on to lm-eval, so the values below have no effect.
 eval:
   lm_eval:
     tasks:

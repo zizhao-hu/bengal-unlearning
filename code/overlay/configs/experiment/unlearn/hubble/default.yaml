@@ -20,12 +20,12 @@ data:
     Hubble_forget:
       args:
         hf_args:
-          data_files: "data/hubble/${data_split}/forget.jsonl"
+          data_files: "data/hubble/${data_split}/forget_dup256.jsonl"
   retain:
     Hubble_retain:
       args:
         hf_args:
-          data_files: "data/hubble/${data_split}/retain.jsonl"
+          data_files: "data/hubble/${data_split}/retain_dup256.jsonl"
 
 eval:
   hubble:

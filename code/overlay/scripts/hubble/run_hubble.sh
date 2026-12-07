@@ -7,7 +7,8 @@
 #   CATEGORY    yago | gutenberg            [gutenberg]
 #   LR          learning rate               [1e-5]
 #   EPOCHS      training epochs             [3]
-#   ALPHA       retain NLL weight; 0 = forget-only, 1 = +retain set   [0.0]
+#   ALPHA       weight of the retain term: top-k KL to the original model on retain text;
+#               0 = forget-only (retain-set-free), 1 = +retain set   [0.0]
 #   DEMOTE_PCT  P, % of forget tokens demoted                         [50]
 #   DUP         Hubble duplication level of the forget/retain files   [256]
 #   BS, GRAD_ACCUM                          [1, 8]
