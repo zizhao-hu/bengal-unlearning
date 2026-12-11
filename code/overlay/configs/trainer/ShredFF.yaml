@@ -6,3 +6,4 @@ method_args:
   top_k: 64
   demote_pct: 50        # P, the paper's default
   alpha: 0.0            # weight of the retain term (top-k KL to the original model on retain text); 0 = retain-set-free
+  objective: topk       # topk = the paper's Eq. (MUSE, Hubble); fullvocab = the form behind Table 1's TOFU row

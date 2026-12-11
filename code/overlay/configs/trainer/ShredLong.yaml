@@ -1,0 +1,12 @@
+defaults:
+  - finetune
+
+# SHRED for long documents (MUSE): documents are cut into chunk_size-token windows; the first
+# skip_tokens positions of each window are not candidates for demotion but stay in the loss.
+handler: ShredLong
+method_args:
+  chunk_size: 2048
+  skip_tokens: 0
+  top_k: 64
+  demote_pct: 50
+  alpha: 0.0

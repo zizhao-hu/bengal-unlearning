@@ -9,5 +9,6 @@ SHRED is a retain-set-free LLM unlearning method, implemented for the
 
 ## Code
 
-[`code/`](code/) has the code to rerun SHRED on the Hubble benchmark (YAGO and
-Gutenberg) on top of OpenUnlearning. See [`code/README.md`](code/README.md).
+[`code/`](code/) has the code to rerun SHRED on TOFU, MUSE (News and Books) and Hubble
+(YAGO and Gutenberg) on top of OpenUnlearning, plus the RWKU evaluation script. See
+[`code/README.md`](code/README.md).

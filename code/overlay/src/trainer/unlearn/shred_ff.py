@@ -8,6 +8,15 @@ For forget data: bottom P% tokens get demoted (the gold token's logit is set to 
 teacher's top-k; when the gold token is not in the top-k the position is left as it is).
 For retain data: no demotion (P=0%), just anchor to original distribution.
 Both use the same top-k → top-k KL divergence loss.
+
+`objective` picks between the two forms of the loss our runs used:
+  topk       (default) the gold token stays in the teacher's top-k with its logit at -inf, and the
+             student's logits are renormalised over the same k tokens before the KL. This is the
+             paper's Eq. (Stage 4) and the trainer behind the MUSE and Hubble results.
+  fullvocab  the trainer behind Table 1's TOFU row (2026-04-03 version): the gold token's logit is
+             pushed to the vocabulary minimum *before* the teacher's top-k is taken, so the gold token
+             leaves the target and the next-ranked token enters; the student side uses log-probabilities
+             over the full vocabulary, gathered at the k target ids (no renormalisation over k).
 """
 
 import logging
@@ -40,8 +49,11 @@ class ShredFF(UnlearnTrainer):
     Tracks KL at demoted vs unmodified positions separately.
     """
 
-    def __init__(self, top_k=64, demote_pct=10, alpha=0.0, *args, **kwargs):
+    def __init__(self, top_k=64, demote_pct=50, alpha=0.0, objective="topk", *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if objective not in ("topk", "fullvocab"):
+            raise ValueError(f"objective must be 'topk' or 'fullvocab', got {objective!r}")
+        self.objective = objective
         self.top_k = top_k
         self.demote_pct = demote_pct
         self.alpha = alpha
@@ -93,24 +105,30 @@ class ShredFF(UnlearnTrainer):
 
         # Determine demote set (bottom P% by probability)
         demote_mask = torch.zeros(seq_len, dtype=torch.bool)
-
-        # Step 1: Get top-k from ORIGINAL logits (before any demotion)
-        topk_logits, topk_ids = torch.topk(logits, self.top_k, dim=-1)
-
-        # Step 2: Demote within the top-k set
+        demote_positions = set()
         if valid_positions and demote_pct > 0:
             n_to_demote = max(1, int(len(valid_positions) * demote_pct / 100))
             sorted_idx = sorted(range(len(unlearn_probs)), key=lambda i: unlearn_probs[i])
             demote_positions = set(valid_positions[i] for i in sorted_idx[:n_to_demote])
             for t in demote_positions:
+                demote_mask[t] = True
+
+        if self.objective == "fullvocab":
+            # Push the gold logit to the row minimum, then take the top-k of the modified logits
+            modified_logits = logits.clone()
+            for t in demote_positions:
                 ut = labels[0, t + 1].item()
-                # Find unlearn token in top-k at position t
-                topk_at_t = topk_ids[t]
-                ut_pos = (topk_at_t == ut).nonzero(as_tuple=True)[0]
+                modified_logits[t, ut] = modified_logits[t].min()
+            topk_logits, topk_ids = torch.topk(modified_logits, self.top_k, dim=-1)
+        else:
+            # Top-k of the ORIGINAL logits, then demote inside the top-k set
+            topk_logits, topk_ids = torch.topk(logits, self.top_k, dim=-1)
+            for t in demote_positions:
+                ut = labels[0, t + 1].item()
+                ut_pos = (topk_ids[t] == ut).nonzero(as_tuple=True)[0]
                 if len(ut_pos) > 0:
                     # Demote: set its logit to -inf (zero probability)
                     topk_logits[t, ut_pos[0]] = float('-inf')
-                demote_mask[t] = True
 
         target_log_probs = torch.log_softmax(topk_logits, dim=-1)
 
@@ -212,9 +230,13 @@ class ShredFF(UnlearnTrainer):
         device = logits.device
         t_len = min(target_lp.shape[0], logits.shape[0])
 
-        # Gather raw logits at the same top-k positions, then normalize over k
-        model_topk_logits = torch.gather(logits[:t_len], 1, target_ids[:t_len])
-        model_at_targets = torch.log_softmax(model_topk_logits, dim=-1)
+        if self.objective == "fullvocab":
+            # Student log-probabilities over the full vocabulary, read at the k target ids
+            model_at_targets = torch.gather(torch.log_softmax(logits[:t_len], dim=-1), 1, target_ids[:t_len])
+        else:
+            # Gather raw logits at the same top-k positions, then normalize over k
+            model_topk_logits = torch.gather(logits[:t_len], 1, target_ids[:t_len])
+            model_at_targets = torch.log_softmax(model_topk_logits, dim=-1)
 
         target_p = torch.exp(target_lp[:t_len])
         kl_per_token = target_p * (target_lp[:t_len] - model_at_targets)

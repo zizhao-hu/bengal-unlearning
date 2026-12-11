@@ -64,16 +64,18 @@ diff --git a/src/trainer/__init__.py b/src/trainer/__init__.py
 index 447b2d2..e20f42c 100644
 --- a/src/trainer/__init__.py
 +++ b/src/trainer/__init__.py
-@@ -15,6 +15,7 @@ from trainer.unlearn.ceu import CEU
+@@ -15,6 +15,8 @@ from trainer.unlearn.ceu import CEU
  from trainer.unlearn.satimp import SatImp
  from trainer.unlearn.wga import WGA
  from trainer.unlearn.pdu import PDU
 +from trainer.unlearn.shred_ff import ShredFF
++from trainer.unlearn.shred_long import ShredLong
  
  
  import logging
-@@ -99,3 +100,4 @@ _register_trainer(CEU)
+@@ -99,3 +101,5 @@ _register_trainer(CEU)
  _register_trainer(SatImp)
  _register_trainer(WGA)
  _register_trainer(PDU)
 +_register_trainer(ShredFF)
++_register_trainer(ShredLong)
